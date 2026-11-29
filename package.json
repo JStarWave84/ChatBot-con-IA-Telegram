@@ -1,0 +1,30 @@
+{
+  "name": "chescoai-bot",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "index": "node src/indexer.js",
+    "index:reset": "node src/indexer.js --reset"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.23.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.23.0",
+  "type": "module",
+  "dependencies": {
+    "@google/genai": "^3.6.1",
+    "@supabase/supabase-js": "^2.119.2",
+    "dotenv": "^18.0.10",
+    "pdf-parse": "^2.4.5",
+    "telegraf": "^4.16.3"
+  }
+}
