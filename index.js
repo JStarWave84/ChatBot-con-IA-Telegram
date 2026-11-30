@@ -12,6 +12,7 @@
  * reglamentos y se responde con el pipeline RAG de src/rag.js.
  * ---------------------------------------------------------------------------
  */
+import http from 'node:http';
 import { Telegraf } from 'telegraf';
 import { config, requireEnv, assertGeminiKey } from './src/config.js';
 import { supabase } from './src/supabase.js';
@@ -175,6 +176,27 @@ bot.catch((error, ctx) => {
   console.error(`[bot] Error no controlado en ${ctx?.updateType ?? 'update'}:`, error);
 });
 
+// --- Servidor HTTP de salud (para Render + UptimeRobot) ----------------------
+// Render congela los servicios gratuitos tras ~15 min sin peticiones entrantes.
+// UptimeRobot llama a GET /health cada 5 min y mantiene el proceso despierto.
+// Este endpoint NO toca Supabase ni Gemini: solo responde 200 al instante.
+const PORT = Number(process.env.PORT) || 3000;
+
+const healthServer = http.createServer((req, res) => {
+  if (req.method === 'GET' && (req.url === '/health' || req.url === '/')) {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('OK');
+    return;
+  }
+
+  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+  res.end('Not found');
+});
+
+healthServer.listen(PORT, '0.0.0.0', () => {
+  console.log(`[http] Servidor de salud escuchando en 0.0.0.0:${PORT} (/health).`);
+});
+
 console.log('[bot] Iniciando bot de Telegram...');
 
 // getMe valida el token de inmediato. bot.launch() puede tardar en resolver
@@ -194,5 +216,10 @@ try {
 }
 
 // Apagado limpio (Ctrl+C / SIGTERM en producción).
-process.once('SIGINT', () => bot.stop('SIGINT'));
-process.once('SIGTERM', () => bot.stop('SIGTERM'));
+function shutdown(signal) {
+  bot.stop(signal);
+  healthServer.close(() => process.exit(0));
+}
+
+process.once('SIGINT', () => shutdown('SIGINT'));
+process.once('SIGTERM', () => shutdown('SIGTERM'));

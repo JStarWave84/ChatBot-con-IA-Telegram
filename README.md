@@ -349,6 +349,39 @@ chescoai-bot/
 
 ---
 
+## 10. Despliegue en Render (sin PDFs)
+
+El bot **no necesita los PDFs en producción**: solo consulta Supabase y Gemini.
+Los PDFs se usan únicamente al ejecutar el indexador en tu máquina.
+
+### Render
+
+Crea un **Web Service** apuntando al repositorio de GitHub:
+
+- **Build command:** `pnpm install --frozen-lockfile`
+- **Start command:** `pnpm start`
+- **Variables de entorno:** las mismas de `.env.example`
+  (`BOT_TOKEN`, `GEMINI_API_KEY`, `SUPABASE_URL`,
+  `SUPABASE_SERVICE_ROLE_KEY`, etc.). Render inyecta `PORT` automáticamente.
+
+`index.js` levanta, junto al bot, un servidor HTTP mínimo en `0.0.0.0:$PORT`
+con `GET /health` que responde `OK` sin consultar Supabase ni Gemini.
+
+### UptimeRobot (evitar que Render duerma el plan gratuito)
+
+Render congela los servicios gratuitos tras ~15 min sin peticiones HTTP
+entrantes. Configura un monitor HTTP(s):
+
+- **URL:** `https://<tu-servicio>.onrender.com/health`
+- **Intervalo:** 5 minutos (mínimo del plan gratuito).
+
+Eso basta para mantener el proceso despierto. No gasta cuota de Gemini.
+
+> Si el bot se despliega en Render, detén cualquier instancia local (`pnpm start`)
+> para que no haya dos procesos consultando el mismo bot de Telegram.
+
+---
+
 ## Seguridad
 
 - `.env` está en `.gitignore`: no lo subas al repositorio.
