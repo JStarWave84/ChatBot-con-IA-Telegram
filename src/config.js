@@ -65,6 +65,9 @@ export const config = {
   geminiApiKey: process.env.GEMINI_API_KEY?.trim() ?? '',
   chatModel: process.env.GEMINI_CHAT_MODEL?.trim() || 'gemini-3.5-flash-lite',
   embeddingModel: process.env.GEMINI_EMBEDDING_MODEL?.trim() || 'gemini-embedding-001',
+  // Si el modelo principal agota su cuota, se usa este para los embeddings.
+  embeddingFallbackModel:
+    process.env.GEMINI_EMBEDDING_FALLBACK_MODEL?.trim() || 'gemini-embedding-2',
   embeddingDimensions: optionalNumber('EMBEDDING_DIMENSIONS', 3072),
 
   // --- RAG ---

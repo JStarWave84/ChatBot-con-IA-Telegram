@@ -201,6 +201,11 @@ async function withRetry(operation, { label }) {
  * Genera embeddings para una lista de textos.
  * Los envía en lotes para no superar límites de tamaño ni de peticiones.
  *
+ * Si el modelo principal agota su cuota (QuotaExhaustedError), cambia
+ * automáticamente al modelo de respaldo (gemini-embedding-2) para el resto
+ * de la ejecución. Ambos devuelven 3072 dimensiones por defecto, así que
+ * son compatibles con la columna vector(3072).
+ *
  * @param {string[]} texts
  * @param {'RETRIEVAL_DOCUMENT'|'RETRIEVAL_QUERY'} taskType
  * @returns {Promise<number[][]>} un vector por texto, en el mismo orden
@@ -211,24 +216,53 @@ export async function embedTexts(texts, taskType) {
   const BATCH_SIZE = 32;
   const result = [];
 
+  // Modelo activo para esta ejecución: se puede conmutar por cuota agotada.
+  let activeModel = config.embeddingModel;
+  let usingFallback = false;
+
   for (let offset = 0; offset < texts.length; offset += BATCH_SIZE) {
     const batch = texts.slice(offset, offset + BATCH_SIZE);
     const label = `embeddings ${offset + 1}-${offset + batch.length}/${texts.length}`;
 
-    const response = await withRetry(
-      () =>
-        runWithMinInterval(label, async () =>
-          getClient().models.embedContent({
-            model: config.embeddingModel,
-            contents: batch,
-            config: {
-              taskType,
-              outputDimensionality: config.embeddingDimensions,
-            },
-          })
-        ),
-      { label }
-    );
+    const callEmbeddings = () =>
+      withRetry(
+        () =>
+          runWithMinInterval(label, async () =>
+            getClient().models.embedContent({
+              model: activeModel,
+              contents: batch,
+              config: {
+                taskType,
+                outputDimensionality: config.embeddingDimensions,
+              },
+            })
+          ),
+        { label }
+      );
+
+    let response;
+    try {
+      response = await callEmbeddings();
+    } catch (error) {
+      // Solo conmutamos ante cuota del modelo de embeddings, no ante errores
+      // de red o del prompt. El fallback se usa hasta el final del proceso.
+      const isQuotaError =
+        error instanceof QuotaExhaustedError ||
+        Number(error?.status) === 429 ||
+        /RESOURCE_EXHAUSTED|QUOTA|RESOURCE_EXHAUSTED/i.test(errorToText(error));
+
+      if (isQuotaError && !usingFallback && config.embeddingFallbackModel) {
+        usingFallback = true;
+        activeModel = config.embeddingFallbackModel;
+        console.warn(
+          `[gemini] ⚠️ Cuota agotada en ${config.embeddingModel}. ` +
+            `Cambiando embeddings a ${activeModel}.`
+        );
+        response = await callEmbeddings();
+      } else {
+        throw error;
+      }
+    }
 
     const embeddings = response?.embeddings ?? [];
     if (embeddings.length !== batch.length) {
@@ -248,7 +282,7 @@ export async function embedTexts(texts, taskType) {
       result.push(values);
     }
 
-    console.log(`[gemini] ${label}: OK`);
+    console.log(`[gemini] ${label}: OK${usingFallback ? ' (modelo: ' + activeModel + ')' : ''}`);
   }
 
   return result;

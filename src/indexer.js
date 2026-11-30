@@ -28,6 +28,10 @@ const INSERT_BATCH_SIZE = 20; // ~20 vectores de 3072 dims por petición
 const MIN_CHUNK_LENGTH = 50;
 const RESET = process.argv.includes('--reset');
 
+// Permite reindexar un solo PDF: pnpm index -- --file=NOMBRE.pdf
+const fileArg = process.argv.find((arg) => arg.startsWith('--file='));
+const ONLY_FILE = fileArg ? fileArg.slice('--file='.length).trim() : null;
+
 /**
  * Normaliza el texto extraído del PDF:
  * - unifica saltos de línea
@@ -220,12 +224,25 @@ async function main() {
     throw error;
   }
 
+  // Si se pidió un archivo concreto, se filtra la lista.
+  if (ONLY_FILE) {
+    const existe = files.includes(ONLY_FILE);
+    if (!existe) {
+      throw new Error(
+        `No se encontró el archivo "${ONLY_FILE}" en ${PDF_DIR}. ` +
+          `Archivos disponibles: ${files.join(', ') || '(ninguno)'}.`
+      );
+    }
+    files = [ONLY_FILE];
+    console.log(`[indexer] Modo archivo único: solo se indexará ${ONLY_FILE}.`);
+  }
+
   if (files.length === 0) {
     console.warn('[indexer] ⚠️  No hay archivos .pdf en la carpeta. Nada que indexar.');
     return;
   }
 
-  console.log(`[indexer] ${files.length} PDF(s) encontrados.`);
+  console.log(`[indexer] ${files.length} PDF(s) a procesar.`);
 
   const results = [];
   for (const file of files) {

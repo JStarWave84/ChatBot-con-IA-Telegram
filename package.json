@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node index.js",
     "index": "node src/indexer.js",
-    "index:reset": "node src/indexer.js --reset"
+    "index:reset": "node src/indexer.js --reset",
+    "index:file": "node src/indexer.js --file"
   },
   "keywords": [],
   "author": "",
